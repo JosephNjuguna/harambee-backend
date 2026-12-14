@@ -1,0 +1,22 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+BASE_DIR=Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR/".env")
+def env_list(key, default=""):
+    return [v.strip() for v in os.getenv(key, default).split(",") if v.strip()]
+SECRET_KEY=os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-deploy")
+DEBUG=os.getenv("DEBUG", "True").lower()=="true"
+ALLOWED_HOSTS=env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
+INSTALLED_APPS=["corsheaders"]
+MIDDLEWARE=["corsheaders.middleware.CorsMiddleware", "django.middleware.common.CommonMiddleware"]
+ROOT_URLCONF="routes.urls"
+WSGI_APPLICATION="config.wsgi.application"
+ASGI_APPLICATION="config.asgi.application"
+DATABASES={"default":{"ENGINE":"django.db.backends.sqlite3","NAME":BASE_DIR/"db.sqlite3"}}
+CORS_ALLOWED_ORIGINS=env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+LANGUAGE_CODE="en-us"
+TIME_ZONE="UTC"
+USE_I18N=True
+USE_TZ=True
+DEFAULT_AUTO_FIELD="django.db.models.BigAutoField"
