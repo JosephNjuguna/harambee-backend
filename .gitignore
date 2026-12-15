@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Firebase secrets - never commit
+firebase-service-account*.json
+*-firebase-adminsdk-*.json
+serviceAccount*.json
