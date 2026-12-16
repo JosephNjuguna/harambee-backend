@@ -1,0 +1,21 @@
+# Firebase is configured once in config/firebase.py - import from there, never initialise it here.
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+from config.firebase import get_db
+
+PROJECTS_COLLECTION = "projects"
+
+
+def get_projects_created_by(email):
+    """All projects whose creatorId (the creator's email) matches `email`, newest first."""
+    query = get_db().collection(PROJECTS_COLLECTION).where(
+        filter=FieldFilter("creatorId", "==", email.strip().lower())
+    )
+    projects = []
+    for snap in query.stream():
+        data = snap.to_dict()
+        data["id"] = snap.id
+        projects.append(data)
+    # Sorted here instead of with order_by, so Firestore needs no composite index.
+    projects.sort(key=lambda p: p.get("createdAt") or 0, reverse=True)
+    return projects
