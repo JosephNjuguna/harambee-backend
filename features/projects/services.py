@@ -1,5 +1,23 @@
-# Firebase is configured once in config/firebase.py - import from there, never initialise it here.
 from config.firebase import get_db
+
+def calculate_amount_raised(pledgers):
+    """Calculate the total amount contributed."""
+
+    return sum(
+        pledger.get("amount", 0)
+        for pledger in pledgers
+    )
+
+def calculate_backers_count(pledgers):
+    """Count unique backers."""
+
+    unique_backers = {
+        pledger["email"].strip().lower()
+        for pledger in pledgers
+        if pledger.get("email")
+    }
+
+    return len(unique_backers)
 
 def calculate_progress(amount_raised, goal_amount):
     """Calculate the project's funding percentage."""
@@ -10,7 +28,7 @@ def calculate_progress(amount_raised, goal_amount):
     return round((amount_raised / goal_amount) * 100, 2)
 
 def get_projects():
-    """Retrieve all projects from Firestore."""
+    """Retrieve projects and calculate funding statistics."""
 
     db = get_db()
 
@@ -21,15 +39,21 @@ def get_projects():
     for document in documents:
         project = document.to_dict()
 
-        project["id"] = document.id
-
-        amount_raised = project.get("amountRaised", 0)
+        pledgers = project.get("pledgers", [])
         goal_amount = project.get("goalAmount", 0)
 
-        project["progressPercent"] = calculate_progress(
+        amount_raised = calculate_amount_raised(pledgers)
+        backers_count = calculate_backers_count(pledgers)
+
+        progress_percent = calculate_progress(
             amount_raised,
             goal_amount,
         )
+
+        project["id"] = document.id
+        project["amountRaised"] = amount_raised
+        project["backersCount"] = backers_count
+        project["progressPercent"] = progress_percent
 
         projects.append(project)
 
