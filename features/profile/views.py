@@ -3,8 +3,8 @@ import json
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST, require_GET
 
-from .serializers import profile_response, project_summary
-from .services import get_projects_created_by, get_projects_supported_by
+from .serializers import profile_response, project_summary, validate_project_payload
+from .services import create_project, get_projects_created_by, get_projects_supported_by
 
 def get_current_user(request):
     # function that will check the bearer token
@@ -39,4 +39,19 @@ def get_pledged_projects(request):
 
 @require_POST
 def create_project_view(request):
-    return JsonResponse({"detail": "create pledges good."}, status=200)
+    # POST /api/profile/createproject - create a project. Returns 201 with the project.
+    user = get_current_user(request)
+    if user is None:
+        return JsonResponse({"detail": "Unauthorized: send the X-User-Email header."}, status=401)
+
+    try:
+        data = json.loads(request.body or b"")
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+
+    clean, errors = validate_project_payload(data)# it validate that the data is correct b4 sending to db,if any errors they are sent back.
+    if errors:
+        return JsonResponse({"detail": "Validation failed.", "errors": errors}, status=400)
+
+    project = create_project(user, clean)
+    return JsonResponse(project_summary(project), status=201)
