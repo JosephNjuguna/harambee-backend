@@ -1,56 +1,31 @@
 import json
+import logging
 from functools import wraps
 
-import jwt  # pip install PyJWT
-from django.conf import settings
 from django.http import JsonResponse
-from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.http import require_GET, require_POST
+
+from config.auth import current_user
 
 from .serializers import profile_response, project_summary, validate_project_payload
 from .services import create_project, get_projects_created_by, get_projects_supported_by
 
-def _unauthorized(message):
-    response = JsonResponse({"detail": message}, status=401)
-    response["WWW-Authenticate"] = 'Bearer realm="api"'
-    return response
-
-
-def get_current_user(request):
-    """
-    Reads 'Authorization: Bearer <jwt>', verifies signature and expiry,
-    and returns ({"email", "name"}, None) or (None, error_message).
-    """
-    auth = request.headers.get("Authorization", "")
-    parts = auth.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return None, "Unauthorized: send 'Authorization: Bearer <token>'."
-
-    try:
-        payload = jwt.decode(
-            parts[1],
-            settings.JWT_SECRET,                 # or settings.SECRET_KEY
-            algorithms=["HS256"],                # always pin the algorithm
-            options={"require": ["exp", "email"]},
-        )
-    except jwt.ExpiredSignatureError:
-        return None, "Token has expired."
-    except jwt.InvalidTokenError:
-        return None, "Invalid token."
-
-    email = str(payload["email"]).strip().lower()
-    if not email:
-        return None, "Invalid token."
-    name = str(payload.get("name", "")).strip() or email.split("@")[0]
-    return {"email": email, "name": name}, None
+logger = logging.getLogger(__name__)
 
 
 def bearer_required(view):
-    """Authenticates the request and passes `user` to the view as 2nd argument."""
+    """Authenticates via config.auth.current_user and passes `user` as the 2nd argument."""
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        user, error = get_current_user(request)
+        user = current_user(request)
         if user is None:
-            return _unauthorized(error)
+            response = JsonResponse(
+                {"detail": "Unauthorized: missing, invalid or expired token."}, status=401
+            )
+            response["WWW-Authenticate"] = 'Bearer realm="api"'
+            return response
+        if not user.get("name"):
+            user["name"] = user["email"].split("@")[0]
         return view(request, user, *args, **kwargs)
     return wrapper
 
@@ -58,7 +33,11 @@ def bearer_required(view):
 @require_GET
 @bearer_required
 def get_profile(request, user):
-    projects = get_projects_created_by(user["email"])
+    try:
+        projects = get_projects_created_by(user["email"])
+    except Exception:
+        logger.exception("get_profile failed")
+        return JsonResponse({"detail": "Something went wrong."}, status=500)
     return JsonResponse(profile_response(user["name"], user["email"], projects), status=200)
 
 
@@ -66,7 +45,11 @@ def get_profile(request, user):
 @bearer_required
 def get_pledged_projects(request, user):
     """GET /api/profile/pledges - projects the user pledged to (without any pledger data)."""
-    projects = get_projects_supported_by(user["email"])
+    try:
+        projects = get_projects_supported_by(user["email"])
+    except Exception:
+        logger.exception("get_pledged_projects failed")
+        return JsonResponse({"detail": "Something went wrong."}, status=500)
     return JsonResponse({
         "name": user["name"],
         "email": user["email"],
@@ -84,9 +67,13 @@ def create_project_view(request, user):
     except (ValueError, UnicodeDecodeError):
         return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
 
-    clean, errors = validate_project_payload(data)  # validates before hitting the DB
+    clean, errors = validate_project_payload(data)
     if errors:
         return JsonResponse({"detail": "Validation failed.", "errors": errors}, status=400)
 
-    project = create_project(user, clean)
+    try:
+        project = create_project(user, clean)
+    except Exception:
+        logger.exception("create_project failed")
+        return JsonResponse({"detail": "Something went wrong."}, status=500)
     return JsonResponse(project_summary(project), status=201)
