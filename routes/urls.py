@@ -4,5 +4,5 @@ urlpatterns=[
     path("api/projects/", include("routes.projects_routes")),
     path("api/project-detail/", include("routes.project_detail_routes")),
     path("api/profile/", include("routes.profile_routes")),
-    path("api/payments/", include("routes.payments_routes")),
+    # path("api/payments/", include("routes.payments_routes")),
 ]
