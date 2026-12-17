@@ -20,7 +20,7 @@ def project_summary(project):
         "creatorName": project.get("creatorName"),
         "createdAt": _iso(project.get("createdAt")),
         "pledgers":project.get("pledgers"),
-        "pledgersCount": len(project.get("pledgers", 0)),
+        "pledgersCount": project.get("pledgersCount", len(project.get("pledgers") or [])),
     }
 
 

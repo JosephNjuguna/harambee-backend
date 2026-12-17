@@ -3,8 +3,8 @@ import json
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST, require_GET
 
-from .serializers import profile_response
-from .services import get_projects_created_by
+from .serializers import profile_response, project_summary
+from .services import get_projects_created_by, get_projects_supported_by
 
 def get_current_user(request):
     # function that will check the bearer token
@@ -24,9 +24,17 @@ def get_profile(request):
 
 @require_GET
 def get_pledged_projects(request):
-    # get projects where the user pleadged
-    # we achieve this by using their email
-    return JsonResponse({"detail": "pledges good."}, status=200)
+    """GET /api/profile/pledges - projects the user pledged to (without any pledger data)."""
+    user = get_current_user(request)
+    if user is None:
+        return JsonResponse({"detail": "Unauthorized: send the X-User-Email header."}, status=401)
+
+    projects = get_projects_supported_by(user["email"])
+    return JsonResponse({
+        "email": user["email"],
+        "projectsCount": len(projects),
+        "projects": [project_summary(p) for p in projects],
+    }, status=200)
 
 @require_POST
 def create_project_view(request):

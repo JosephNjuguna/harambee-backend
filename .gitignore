@@ -227,3 +227,7 @@ firebase-service-account*.json
 *-firebase-adminsdk-*.json
 serviceAccount*.json
 notes.txt
+seed_data.py
+seed_data*
+seed_mock_data*
+seed_mock_data.py
