@@ -1,6 +1,5 @@
 from django.urls import include, path
-
-urlpatterns = [
+urlpatterns=[
     path("api/auth/", include("routes.auth_routes")),
     path("api/projects/", include("routes.projects_routes")),
     path("api/project-detail/", include("routes.project_detail_routes")),
