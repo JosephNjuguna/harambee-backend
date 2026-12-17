@@ -2,22 +2,25 @@ from datetime import date, datetime, timezone
 
 
 def format_date(value):
-    """Convert Firestore dates and timestamps into readable dates."""
+    """Convert Firestore dates and timestamps into readable strings."""
 
     if value is None:
         return ""
 
+    if hasattr(value, "to_datetime"):
+        value = value.to_datetime()
+
     if isinstance(value, (datetime, date)):
         return value.strftime("%d %b %Y")
 
-    if hasattr(value, "to_datetime"):
-        return value.to_datetime().strftime("%d %b %Y")
+    if hasattr(value, "strftime"):
+        return value.strftime("%d %b %Y")
 
     return str(value)
 
 
 def calculate_days_left(deadline):
-    """Calculate the number of days remaining until a project deadline."""
+    """Calculate the number of days remaining until a deadline."""
 
     if deadline is None:
         return None
@@ -36,8 +39,6 @@ def calculate_days_left(deadline):
             except ValueError:
                 return None
 
-    today = date.today()
-
     if isinstance(deadline, datetime):
         if deadline.tzinfo is not None:
             deadline = deadline.astimezone(timezone.utc).date()
@@ -45,9 +46,26 @@ def calculate_days_left(deadline):
             deadline = deadline.date()
 
     if isinstance(deadline, date):
-        return max((deadline - today).days, 0)
+        return max((deadline - date.today()).days, 0)
 
     return None
+
+
+def get_pledgers_count(data):
+    """Read the project's pledger count using available Firestore fields."""
+
+    if data.get("pledgersCount") is not None:
+        return data["pledgersCount"]
+
+    if data.get("backersCount") is not None:
+        return data["backersCount"]
+
+    pledgers = data.get("pledgers", [])
+
+    if isinstance(pledgers, list):
+        return len(pledgers)
+
+    return 0
 
 
 def serialize_project(project_id, data):
@@ -73,11 +91,7 @@ def serialize_project(project_id, data):
         "imageUrl": data.get("imageUrl", ""),
         "amountRaised": data.get("amountRaised", 0) or 0,
         "goalAmount": data.get("goalAmount", 0) or 0,
-        "backers": (
-            data.get("backersCount")
-            if data.get("backersCount") is not None
-            else data.get("backers", 0)
-        ),
+        "pledgers": get_pledgers_count(data),
         "daysLeft": calculate_days_left(deadline),
         "description": data.get("description", ""),
         "mission": data.get("mission", ""),
@@ -95,16 +109,5 @@ def serialize_comment(comment_id, data):
             or "Community member"
         ),
         "date": format_date(data.get("createdAt")),
-        "message": data.get("text", data.get("message", "")),
-    }
-
-
-def serialize_update(update_id, data):
-    """Format a project update for the React frontend."""
-
-    return {
-        "id": update_id or data.get("id", ""),
-        "date": format_date(data.get("createdAt")),
-        "title": data.get("title", "Project update"),
         "message": data.get("text", data.get("message", "")),
     }

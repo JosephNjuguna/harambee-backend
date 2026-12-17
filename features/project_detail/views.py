@@ -9,7 +9,6 @@ from features.project_detail.services import (
     get_project,
     get_project_comments,
     create_project_comment,
-    get_project_updates,
 )
 
 
@@ -128,31 +127,5 @@ def project_comments_view(request, project_id):
     except Exception:
         return JsonResponse(
             {"error": "Unable to create comment."},
-            status=500,
-        )
-
-
-@require_http_methods(["GET"])
-def project_updates_view(request, project_id):
-    """GET /projects/{project_id}/updates"""
-
-    try:
-        updates = get_project_updates(project_id)
-
-        if updates is None:
-            return JsonResponse(
-                {"error": "Project not found."},
-                status=404,
-            )
-
-        return JsonResponse(
-            updates,
-            safe=False,
-            status=200,
-        )
-
-    except Exception:
-        return JsonResponse(
-            {"error": "Unable to retrieve project updates."},
             status=500,
         )

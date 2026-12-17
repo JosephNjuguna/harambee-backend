@@ -15,10 +15,4 @@ urlpatterns = [
         views.project_comments_view,
         name="project-comments",
     ),
-
-    path(
-        "projects/<str:project_id>/updates",
-        views.project_updates_view,
-        name="project-updates",
-    ),
 ]

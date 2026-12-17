@@ -8,7 +8,6 @@ from config.firebase import get_db
 from features.project_detail.serializers import (
     serialize_project,
     serialize_comment,
-    serialize_update,
 )
 
 
@@ -94,45 +93,9 @@ def create_project_comment(project_id, user_claims, text):
         "createdAt": datetime.now(timezone.utc),
     }
 
-    # ArrayUnion appends the comment without replacing existing comments.
+    # Append the comment without replacing existing comments.
     project_ref.update({
         "comments": ArrayUnion([comment_data])
     })
 
     return serialize_comment(comment_id, comment_data)
-
-
-def get_project_updates(project_id):
-    """
-    Retrieve updates from an optional updates array in the project document.
-
-    The group still needs to confirm the final updates storage structure.
-    """
-
-    db = get_db()
-
-    project_ref = db.collection("projects").document(project_id)
-    project_doc = project_ref.get()
-
-    if not project_doc.exists:
-        return None
-
-    project_data = project_doc.to_dict() or {}
-    updates = project_data.get("updates", [])
-
-    if not isinstance(updates, list):
-        return []
-
-    serialized_updates = []
-
-    for index, update in enumerate(updates):
-        if not isinstance(update, dict):
-            continue
-
-        update_id = update.get("id") or str(index)
-
-        serialized_updates.append(
-            serialize_update(update_id, update)
-        )
-
-    return serialized_updates
