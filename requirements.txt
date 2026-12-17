@@ -1,8 +1,4 @@
 Django>=5.0,<6.0
 django-cors-headers>=4.3
 python-dotenv>=1.0
-
-# Firebase (Admin SDK) - one package gives Firestore, Auth, Storage and Cloud Messaging.
-# It pulls in google-cloud-firestore and google-cloud-storage automatically.
-# Install on its own with:  pip install firebase-admin
 firebase-admin>=6.5.0

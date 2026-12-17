@@ -7,7 +7,7 @@ def env_list(key, default=""):
     return [v.strip() for v in os.getenv(key, default).split(",") if v.strip()]
 SECRET_KEY=os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-deploy")
 DEBUG=os.getenv("DEBUG", "False").lower()=="true"
-ALLOWED_HOSTS=env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost") + [".vercel.app"]
 INSTALLED_APPS=["corsheaders"]
 MIDDLEWARE=["corsheaders.middleware.CorsMiddleware", "django.middleware.common.CommonMiddleware"]
 ROOT_URLCONF="routes.urls"
