@@ -1,9 +1,10 @@
-import hashlib
-import hmac
+import base64
+from datetime import datetime
 import json
 import os
 import urllib.error
 import urllib.request
+
 from google.cloud import firestore
 from config.firebase import SERVER_TIMESTAMP, get_db
 
@@ -17,34 +18,96 @@ def normalize_ke_phone(phone: str) -> str:
     return digits
 
 
-def trigger_paystack_mpesa_charge(
+def _daraja_base_url() -> str:
+    env = os.getenv("MPESA_ENV", "sandbox").strip().lower()
+    if env in ("production", "prod", "live"):
+        return "https://api.safaricom.co.ke"
+    return "https://sandbox.safaricom.co.ke"
+
+
+def _get_daraja_access_token() -> tuple[str | None, str | None]:
+    consumer_key = os.getenv("MPESA_CONSUMER_KEY", "").strip()
+    consumer_secret = os.getenv("MPESA_CONSUMER_SECRET", "").strip()
+    if not consumer_key or not consumer_secret:
+        return None, "missing MPESA_CONSUMER_KEY or MPESA_CONSUMER_SECRET"
+
+    raw_creds = f"{consumer_key}:{consumer_secret}".encode("utf-8")
+    basic_auth = base64.b64encode(raw_creds).decode("utf-8")
+    url = f"{_daraja_base_url()}/oauth/v1/generate?grant_type=client_credentials"
+
+    req = urllib.request.Request(
+        url,
+        headers={"Authorization": f"Basic {basic_auth}"},
+        method="GET",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            token = (data.get("access_token") or "").strip()
+            if not token:
+                return None, "empty access_token in Daraja response"
+            return token, None
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="ignore")
+        return None, f"oauth http {err.code}: {detail}"
+    except Exception as exc:
+        return None, str(exc)
+
+
+def trigger_daraja_stk_push(
     *,
     phone: str,
     amount_kes: float,
     reference: str,
-    email: str = "supporter@harambee.local",
+    transaction_desc: str | None = None,
 ) -> dict:
-    secret = os.getenv("PAYSTACK_SECRET_KEY", "").strip()
-    if not secret:
-        return {"triggered": False, "reason": "missing_secret_key"}
+    shortcode = os.getenv("MPESA_SHORTCODE", "").strip()
+    passkey = os.getenv("MPESA_PASSKEY", "").strip()
+    callback_url = os.getenv("MPESA_CALLBACK_URL", "").strip()
+
+    if not shortcode or not passkey or not callback_url:
+        return {
+            "triggered": False,
+            "reason": "missing MPESA_SHORTCODE, MPESA_PASSKEY, or MPESA_CALLBACK_URL",
+        }
 
     formatted_phone = normalize_ke_phone(phone)
+    if not formatted_phone.startswith("254") or len(formatted_phone) != 12:
+        return {
+            "triggered": False,
+            "reason": "invalid Kenyan phone number; expected 254XXXXXXXXX",
+        }
+
+    token, token_err = _get_daraja_access_token()
+    if not token:
+        return {"triggered": False, "reason": token_err}
+
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    password = base64.b64encode(
+        f"{shortcode}{passkey}{timestamp}".encode("utf-8")
+    ).decode("utf-8")
+
     payload = {
-        "email": email,
-        "amount": int(round(amount_kes * 100)),
-        "currency": "KES",
-        "reference": reference,
-        "mobile_money": {
-            "phone": formatted_phone,
-            "provider": "mpesa",
-        },
+        "BusinessShortCode": shortcode,
+        "Password": password,
+        "Timestamp": timestamp,
+        "TransactionType": "CustomerPayBillOnline",
+        "Amount": max(1, int(round(float(amount_kes)))),
+        "PartyA": formatted_phone,
+        "PartyB": shortcode,
+        "PhoneNumber": formatted_phone,
+        "CallBackURL": callback_url,
+        "AccountReference": reference[:12],
+        "TransactionDesc": (transaction_desc or reference)[:13],
     }
 
+    url = f"{_daraja_base_url()}/mpesa/stkpush/v1/processrequest"
     req = urllib.request.Request(
-        "https://api.paystack.co/charge",
+        url,
         data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {secret}",
+            "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
         },
         method="POST",
@@ -53,25 +116,28 @@ def trigger_paystack_mpesa_charge(
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            return {"triggered": True, "paystack": data.get("data", {})}
+            response_code = str(data.get("ResponseCode", ""))
+            if response_code == "0":
+                return {
+                    "triggered": True,
+                    "daraja": data,
+                    "checkout_request_id": data.get("CheckoutRequestID"),
+                    "merchant_request_id": data.get("MerchantRequestID"),
+                }
+            return {
+                "triggered": False,
+                "reason": data.get("ResponseDescription") or "Daraja STK push rejected",
+                "daraja": data,
+            }
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", errors="ignore")
-        return {"triggered": False, "reason": f"http_{err.code}", "detail": detail}
+        return {"triggered": False, "reason": f"stk http {err.code}: {detail}"}
     except Exception as exc:
         return {"triggered": False, "reason": str(exc)}
 
 
-def verify_paystack_signature(raw_body: bytes, signature: str | None) -> bool:
-    secret = os.getenv("PAYSTACK_SECRET_KEY", "").strip()
-    if not secret or not signature:
-        return False
-
-    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha512).hexdigest()
-    return hmac.compare_digest(expected, signature)
-
-
 @firestore.transactional
-def _apply_charge_success(transaction, pledge_ref, db, amount_fallback):
+def apply_charge_success(transaction, pledge_ref, db, amount_fallback):
     pledge_snap = pledge_ref.get(transaction=transaction)
     if not pledge_snap.exists:
         return "ignored"
@@ -80,7 +146,7 @@ def _apply_charge_success(transaction, pledge_ref, db, amount_fallback):
     if pledge_data.get("status") == "success":
         return "duplicate"
 
-    project_id = pledge_data.get("project id") or pledge_data.get("project_id")
+    project_id = pledge_data.get("project_id") or pledge_data.get("projectId")
     amount = pledge_data.get("amount", amount_fallback)
     project_ref = db.collection("projects").document(project_id) if project_id else None
     project_snap = project_ref.get(transaction=transaction) if project_ref else None
@@ -105,27 +171,80 @@ def _apply_charge_success(transaction, pledge_ref, db, amount_fallback):
     return "updated"
 
 
-def handle_paystack_webhook(payload: dict) -> tuple[dict, int]:
-    event = payload.get("event")
-    data = payload.get("data") or {}
-    reference = (data.get("reference") or "").strip()
+def _extract_callback_metadata(items: list[dict]) -> dict:
+    parsed = {}
+    for item in items or []:
+        name = item.get("Name")
+        if name:
+            parsed[name] = item.get("Value")
+    return parsed
 
-    if not reference:
-        return {"error": "missing reference"}, 400
+
+def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
+    body = payload.get("Body") or {}
+    stk_callback = body.get("stkCallback") or {}
+    checkout_request_id = str(stk_callback.get("CheckoutRequestID") or "").strip()
+    result_code = stk_callback.get("ResultCode")
+    result_desc = stk_callback.get("ResultDesc") or ""
+
+    if not checkout_request_id:
+        return {"error": "missing CheckoutRequestID"}, 400
 
     db = get_db()
-    pledge_ref = db.collection("pledges").document(reference)
+    matches = list(
+        db.collection("pledges")
+        .where("checkoutRequestId", "==", checkout_request_id)
+        .limit(1)
+        .stream()
+    )
 
-    if event == "charge.success":
-        raw_amount = data.get("amount")
-        amount_fallback = float(raw_amount) / 100 if isinstance(raw_amount, (int, float)) else 0
-        outcome = _apply_charge_success(db.transaction(), pledge_ref, db, amount_fallback)
-        return {"status": "ok", "outcome": outcome, "reference": reference}, 200
+    if not matches:
+        return {
+            "status": "ignored",
+            "reason": "pledge not found for CheckoutRequestID",
+            "checkoutRequestId": checkout_request_id,
+        }, 200
 
-    if event in {"charge.failed", "transfer.failed"}:
-        snap = pledge_ref.get()
-        if snap.exists and (snap.to_dict() or {}).get("status") != "success":
-            pledge_ref.update({"status": "failed"})
-        return {"status": "ok", "outcome": "failed", "reference": reference}, 200
+    pledge_ref = matches[0].reference
+    pledge_data = matches[0].to_dict() or {}
+    reference = pledge_ref.id
 
-    return {"status": "ignored", "event": event}, 200
+    if int(result_code) == 0:
+        meta_items = (stk_callback.get("CallbackMetadata") or {}).get("Item") or []
+        meta = _extract_callback_metadata(meta_items)
+        raw_amount = meta.get("Amount")
+        amount_fallback = (
+            float(raw_amount)
+            if isinstance(raw_amount, (int, float))
+            else float(pledge_data.get("amount") or 0)
+        )
+
+        outcome = apply_charge_success(
+            db.transaction(),
+            pledge_ref,
+            db,
+            amount_fallback,
+        )
+        return {
+            "status": "ok",
+            "outcome": outcome,
+            "reference": reference,
+            "mpesaReceiptNumber": meta.get("MpesaReceiptNumber"),
+        }, 200
+
+    snap = pledge_ref.get()
+    if snap.exists and (snap.to_dict() or {}).get("status") != "success":
+        pledge_ref.update(
+            {
+                "status": "failed",
+                "failureReason": result_desc,
+            }
+        )
+
+    return {
+        "status": "ok",
+        "outcome": "failed",
+        "reference": reference,
+        "resultCode": result_code,
+        "resultDesc": result_desc,
+    }, 200
