@@ -22,7 +22,7 @@ def get_projects_created_by(email):
 
 
 def get_projects_supported_by(email):
-    # The pledgers array is removed from every project here, so other people's names,
+    # The pledgers array is removed from every project here, so other people's phone numbers arent shown,
     email = email.strip().lower()
     projects = []
     for snap in get_db().collection(PROJECTS_COLLECTION).stream():

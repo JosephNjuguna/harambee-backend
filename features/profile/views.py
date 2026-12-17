@@ -31,6 +31,7 @@ def get_pledged_projects(request):
 
     projects = get_projects_supported_by(user["email"])
     return JsonResponse({
+        "name":user["name"],
         "email": user["email"],
         "projectsCount": len(projects),
         "projects": [project_summary(p) for p in projects],
