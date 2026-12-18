@@ -8,7 +8,12 @@ from django.views.decorators.http import require_GET, require_POST
 from config.auth import current_user
 
 from .serializers import profile_response, project_summary, validate_project_payload
-from .services import create_project, get_projects_created_by, get_projects_supported_by
+from .services import (
+    DuplicateProjectError,
+    create_project,
+    get_projects_created_by,
+    get_projects_supported_by,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +78,10 @@ def create_project_view(request, user):
 
     try:
         project = create_project(user, clean)
+    except DuplicateProjectError as exc:
+        return JsonResponse(
+            {"detail": exc.message, "errors": {"name": exc.message}}, status=409
+        )
     except Exception:
         logger.exception("create_project failed")
         return JsonResponse({"detail": "Something went wrong."}, status=500)
