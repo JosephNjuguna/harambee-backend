@@ -32,6 +32,9 @@ source .venv/bin/activate
 python manage.py runserver
 ~~~
 
+## Mpesa test number:
+254708374149
+
 ## Contributors
 
 * **Eugene Ogero** (`@eugeneogero-glitch`) — Daraja M-Pesa payment flow, pledge status tracking, and backend documentation

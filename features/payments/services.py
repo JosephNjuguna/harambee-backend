@@ -50,8 +50,10 @@ def _get_daraja_access_token() -> tuple[str | None, str | None]:
             return token, None
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", errors="ignore")
+        print(f"[MPESA][OAUTH_HTTP_ERROR] status={err.code} body={detail}")
         return None, f"oauth http {err.code}: {detail}"
     except Exception as exc:
+        print(f"[MPESA][OAUTH_EXCEPTION] {exc!r}")
         return None, str(exc)
 
 
@@ -88,6 +90,10 @@ def trigger_daraja_stk_push(
         f"{shortcode}{passkey}{timestamp}".encode("utf-8")
     ).decode("utf-8")
 
+    # AccountReference: strictly alphanumeric, max 12 chars (strip "_" etc.
+    # from the raw reference rather than naively truncating it).
+    account_reference = "".join(ch for ch in reference if ch.isalnum())[:12]
+
     payload = {
         "BusinessShortCode": shortcode,
         "Password": password,
@@ -98,7 +104,7 @@ def trigger_daraja_stk_push(
         "PartyB": shortcode,
         "PhoneNumber": formatted_phone,
         "CallBackURL": callback_url,
-        "AccountReference": reference[:12],
+        "AccountReference": account_reference,
         "TransactionDesc": (transaction_desc or reference)[:13],
     }
 
@@ -113,17 +119,28 @@ def trigger_daraja_stk_push(
         method="POST",
     )
 
+    print(
+        f"[MPESA][STK_REQUEST] phone={formatted_phone} amount={payload['Amount']} "
+        f"reference={reference} shortcode={shortcode} env={_daraja_base_url()}"
+    )
+
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
+            print(f"[MPESA][STK_RESPONSE] {data}")
             response_code = str(data.get("ResponseCode", ""))
             if response_code == "0":
+                print(
+                    f"[MPESA][STK_ACCEPTED] checkout_request_id={data.get('CheckoutRequestID')} "
+                    f"merchant_request_id={data.get('MerchantRequestID')}"
+                )
                 return {
                     "triggered": True,
                     "daraja": data,
                     "checkout_request_id": data.get("CheckoutRequestID"),
                     "merchant_request_id": data.get("MerchantRequestID"),
                 }
+            print(f"[MPESA][STK_REJECTED] {data.get('ResponseDescription')}")
             return {
                 "triggered": False,
                 "reason": data.get("ResponseDescription") or "Daraja STK push rejected",
@@ -131,9 +148,63 @@ def trigger_daraja_stk_push(
             }
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", errors="ignore")
+        print(f"[MPESA][STK_HTTP_ERROR] status={err.code} body={detail}")
         return {"triggered": False, "reason": f"stk http {err.code}: {detail}"}
     except Exception as exc:
+        print(f"[MPESA][STK_EXCEPTION] {exc!r}")
         return {"triggered": False, "reason": str(exc)}
+
+
+def query_stk_status(checkout_request_id: str) -> dict:
+    """
+    Ask Safaricom directly for the status of a CheckoutRequestID, instead of
+    only trusting the (sometimes ambiguous/delayed) async callback.
+    https://developer.safaricom.co.ke/APIs -> STK Push Query
+    """
+    shortcode = os.getenv("MPESA_SHORTCODE", "").strip()
+    passkey = os.getenv("MPESA_PASSKEY", "").strip()
+    if not shortcode or not passkey:
+        return {"error": "missing MPESA_SHORTCODE or MPESA_PASSKEY"}
+
+    token, token_err = _get_daraja_access_token()
+    if not token:
+        return {"error": token_err}
+
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    password = base64.b64encode(
+        f"{shortcode}{passkey}{timestamp}".encode("utf-8")
+    ).decode("utf-8")
+
+    payload = {
+        "BusinessShortCode": shortcode,
+        "Password": password,
+        "Timestamp": timestamp,
+        "CheckoutRequestID": checkout_request_id,
+    }
+
+    url = f"{_daraja_base_url()}/mpesa/stkpushquery/v1/query"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            print(f"[MPESA][QUERY_RESPONSE] checkout_request_id={checkout_request_id} data={data}")
+            return data
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="ignore")
+        print(f"[MPESA][QUERY_HTTP_ERROR] status={err.code} body={detail}")
+        return {"error": f"query http {err.code}: {detail}"}
+    except Exception as exc:
+        print(f"[MPESA][QUERY_EXCEPTION] {exc!r}")
+        return {"error": str(exc)}
 
 
 @firestore.transactional
@@ -181,13 +252,21 @@ def _extract_callback_metadata(items: list[dict]) -> dict:
 
 
 def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
+    print(f"[MPESA][CALLBACK_RAW] {payload}")
+
     body = payload.get("Body") or {}
     stk_callback = body.get("stkCallback") or {}
     checkout_request_id = str(stk_callback.get("CheckoutRequestID") or "").strip()
     result_code = stk_callback.get("ResultCode")
     result_desc = stk_callback.get("ResultDesc") or ""
 
+    print(
+        f"[MPESA][CALLBACK_PARSED] checkout_request_id={checkout_request_id} "
+        f"result_code={result_code} result_desc={result_desc!r}"
+    )
+
     if not checkout_request_id:
+        print("[MPESA][CALLBACK_ERROR] missing CheckoutRequestID in payload")
         return {"error": "missing CheckoutRequestID"}, 400
 
     db = get_db()
@@ -199,6 +278,10 @@ def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
     )
 
     if not matches:
+        print(
+            f"[MPESA][CALLBACK_UNMATCHED] no pledge found for "
+            f"checkout_request_id={checkout_request_id}"
+        )
         return {
             "status": "ignored",
             "reason": "pledge not found for CheckoutRequestID",
@@ -208,6 +291,7 @@ def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
     pledge_ref = matches[0].reference
     pledge_data = matches[0].to_dict() or {}
     reference = pledge_ref.id
+    print(f"[MPESA][CALLBACK_MATCHED] reference={reference} pledge_data={pledge_data}")
 
     if int(result_code) == 0:
         meta_items = (stk_callback.get("CallbackMetadata") or {}).get("Item") or []
@@ -219,18 +303,26 @@ def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
             else float(pledge_data.get("amount") or 0)
         )
 
+        print(f"[MPESA][CALLBACK_SUCCESS_META] {meta}")
+
         outcome = apply_charge_success(
             db.transaction(),
             pledge_ref,
             db,
             amount_fallback,
         )
+        print(f"[MPESA][CALLBACK_SUCCESS_OUTCOME] reference={reference} outcome={outcome}")
         return {
             "status": "ok",
             "outcome": outcome,
             "reference": reference,
             "mpesaReceiptNumber": meta.get("MpesaReceiptNumber"),
         }, 200
+
+    print(
+        f"[MPESA][CALLBACK_FAILED] reference={reference} "
+        f"result_code={result_code} result_desc={result_desc!r}"
+    )
 
     snap = pledge_ref.get()
     if snap.exists and (snap.to_dict() or {}).get("status") != "success":
