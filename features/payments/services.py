@@ -1,5 +1,5 @@
 import base64
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import os
 import urllib.error
@@ -208,7 +208,7 @@ def query_stk_status(checkout_request_id: str) -> dict:
 
 
 @firestore.transactional
-def apply_charge_success(transaction, pledge_ref, db, amount_fallback):
+def apply_charge_success(transaction, pledge_ref, db, amount_fallback, receipt_number=None):
     pledge_snap = pledge_ref.get(transaction=transaction)
     if not pledge_snap.exists:
         return "ignored"
@@ -222,21 +222,40 @@ def apply_charge_success(transaction, pledge_ref, db, amount_fallback):
     project_ref = db.collection("projects").document(project_id) if project_id else None
     project_snap = project_ref.get(transaction=transaction) if project_ref else None
 
+    # Keep the pledge doc as the payment record / status tracker for the frontend.
     transaction.update(
         pledge_ref,
         {
             "status": "success",
             "paidAt": SERVER_TIMESTAMP,
+            "mpesaReceiptNumber": receipt_number,
         },
     )
 
     if project_ref and project_snap and project_snap.exists:
+        # NOTE: SERVER_TIMESTAMP sentinels are NOT allowed inside arrays,
+        # so pledgedAt must be a real datetime.
+        pledger_entry = {
+            "amount": amount,
+            "name": pledge_data.get("name") or "Anonymous",
+            "email": pledge_data.get("email") or "",
+            "phoneNumber": pledge_data.get("phone") or "",
+            "pledgedAt": datetime.now(timezone.utc),
+            "reference": pledge_ref.id,
+            "mpesaReceiptNumber": receipt_number,
+        }
         transaction.update(
             project_ref,
             {
+                "pledgers": firestore.ArrayUnion([pledger_entry]),
                 "amountRaised": firestore.Increment(amount),
                 "backersCount": firestore.Increment(1),
             },
+        )
+    else:
+        print(
+            f"[MPESA][PROJECT_MISSING] pledge={pledge_ref.id} project_id={project_id} "
+            f"- payment succeeded but project doc not found, pledger not recorded"
         )
 
     return "updated"
@@ -310,6 +329,7 @@ def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
             pledge_ref,
             db,
             amount_fallback,
+            meta.get("MpesaReceiptNumber"),
         )
         print(f"[MPESA][CALLBACK_SUCCESS_OUTCOME] reference={reference} outcome={outcome}")
         return {

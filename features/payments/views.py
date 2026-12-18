@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from config.auth import current_user
 from config.firebase import SERVER_TIMESTAMP, get_db
 from features.payments.services import (
     handle_daraja_callback,
@@ -46,6 +47,17 @@ def pledge_initiate_view(request):
     if not clean_phone:
         return JsonResponse({"error": "phone is required"}, status=400)
 
+    # Same auth as the profile routes: identify the user from the Bearer token.
+    user = current_user(request)
+    if user is None:
+        response = JsonResponse(
+            {"detail": "Unauthorized: missing, invalid or expired token."}, status=401
+        )
+        response["WWW-Authenticate"] = 'Bearer realm="api"'
+        return response
+    if not user.get("name"):
+        user["name"] = user["email"].split("@")[0]
+
     reference = f"pledge_{uuid.uuid4().hex[:12]}"
     print(
         f"[MPESA][PLEDGE_INITIATE] reference={reference} project_id={project_id} "
@@ -69,6 +81,8 @@ def pledge_initiate_view(request):
             "project_id": project_id,
             "amount": numeric_amount,
             "phone": clean_phone,
+            "name": user["name"],
+            "email": user["email"],
             "status": "pending",
             "checkoutRequestId": checkout_request_id,
             "merchantRequestId": stk_result.get("merchant_request_id"),
