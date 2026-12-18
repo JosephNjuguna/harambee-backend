@@ -1,5 +1,40 @@
-# Backend
-Run `python run_server.py` from this directory. `config/` holds Django setup, `routes/` is the shared route registry, and `features/` contains the feature implementation files.
+# Harambee Backend
 
-## Firebase
-Firebase lives in `config/firebase.py` and is imported by every `features/*/services.py`. Setup steps, helpers and examples are in [docs/FIREBASE.md](docs/FIREBASE.md). Verify your setup with `python check_firebase.py`.
+Backend service for the Harambee community fundraising and pledge platform, built with Django and integrated with Firebase and the Safaricom Daraja API (M-Pesa).
+
+## Payment Integration (Daraja API)
+
+Pledge initiation, Kenyan phone number normalization, Daraja M-Pesa STK Push / callback handling, and pledge status endpoints are managed on the backend using the **Safaricom Daraja API** instead of Paystack.
+
+### Environment Variables (`.env`)
+
+~~~env
+DJANGO_SECRET_KEY=your-secret-key
+DEBUG=True
+ALLOWED_HOSTS=127.0.0.1,localhost
+CORS_ALLOWED_ORIGINS=http://localhost:5173
+
+FIREBASE_CREDENTIALS_PATH=firebase-service-account.json
+FIREBASE_STORAGE_BUCKET=your-project-id.firebasestorage.app
+
+DARAJA_ENV=sandbox
+DARAJA_CONSUMER_KEY=your_daraja_consumer_key
+DARAJA_CONSUMER_SECRET=your_daraja_consumer_secret
+DARAJA_SHORTCODE=174379
+DARAJA_PASSKEY=your_daraja_lipa_na_mpesa_passkey
+DARAJA_CALLBACK_URL=https://your-callback-url/api/payments/callback/
+~~~
+
+### Running Locally
+
+~~~bash
+source .venv/bin/activate
+python manage.py runserver
+~~~
+
+## Mpesa test number:
+254708374149
+
+## Contributors
+
+* **Eugene Ogero** (`@eugeneogero-glitch`) — Daraja M-Pesa payment flow, pledge status tracking, and backend documentation

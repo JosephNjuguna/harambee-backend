@@ -11,6 +11,7 @@ from features.project_detail.serializers import (
     get_pledgers_count,
     serialize_project,
     serialize_comment,
+    serialize_pledger,
 )
 
 from features.project_detail import views
@@ -347,3 +348,66 @@ class ProjectDetailViewTests(SimpleTestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+
+class PledgerTests(SimpleTestCase):
+
+    def setUp(self):
+        self.factory = RequestFactory()
+
+    def test_serialize_pledger_hides_private_fields(self):
+        result = serialize_pledger({
+            "name": "Njeri",
+            "amount": 500,
+            "email": "njeri@example.com",
+            "phoneNumber": "254712345678",
+            "mpesaReceiptNumber": "ABC123",
+        })
+
+        self.assertEqual(result["name"], "Njeri")
+        self.assertEqual(result["amount"], 500)
+        self.assertEqual(set(result), {"name", "amount", "pledgedAt"})
+
+    def test_serialize_pledger_defaults_to_anonymous(self):
+        result = serialize_pledger({"amount": 100})
+
+        self.assertEqual(result["name"], "Anonymous")
+        self.assertIsNone(result["pledgedAt"])
+
+    @patch("features.project_detail.views.get_project_pledgers")
+    def test_get_pledgers_success(self, mock_pledgers):
+        mock_pledgers.return_value = [
+            {"name": "Njeri", "amount": 500, "pledgedAt": None}
+        ]
+
+        request = self.factory.get("/projects/project-123/pledgers")
+
+        response = views.project_pledgers_view(request, "project-123")
+
+        self.assertEqual(response.status_code, 200)
+
+        result = json.loads(response.content)
+
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["pledgers"][0]["name"], "Njeri")
+
+    @patch("features.project_detail.views.get_project_pledgers")
+    def test_get_pledgers_project_not_found(self, mock_pledgers):
+        mock_pledgers.return_value = None
+
+        request = self.factory.get("/projects/project-123/pledgers")
+
+        response = views.project_pledgers_view(request, "project-123")
+
+        self.assertEqual(response.status_code, 404)
+
+    @patch("features.project_detail.views.get_project_pledgers")
+    def test_get_pledgers_server_error(self, mock_pledgers):
+        mock_pledgers.side_effect = Exception("Firestore error")
+
+        request = self.factory.get("/projects/project-123/pledgers")
+
+        response = views.project_pledgers_view(request, "project-123")
+
+        self.assertEqual(response.status_code, 500)
+
