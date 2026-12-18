@@ -9,6 +9,7 @@ from features.project_detail.services import (
     get_project,
     get_project_comments,
     create_project_comment,
+    get_project_pledgers,
 )
 
 
@@ -129,3 +130,29 @@ def project_comments_view(request, project_id):
             {"error": "Unable to create comment."},
             status=500,
         )
+
+
+@require_http_methods(["GET"])
+def project_pledgers_view(request, project_id):
+    """GET /projects/{project_id}/pledgers - public list: name, amount, date."""
+
+    try:
+        pledgers = get_project_pledgers(project_id)
+
+        if pledgers is None:
+            return JsonResponse(
+                {"error": "Project not found."},
+                status=404,
+            )
+
+        return JsonResponse(
+            {"count": len(pledgers), "pledgers": pledgers},
+            status=200,
+        )
+
+    except Exception:
+        return JsonResponse(
+            {"error": "Unable to retrieve project pledgers."},
+            status=500,
+        )
+

@@ -111,3 +111,33 @@ def serialize_comment(comment_id, data):
         "date": format_date(data.get("createdAt")),
         "message": data.get("text", data.get("message", "")),
     }
+
+
+def to_iso(value):
+    """ISO-8601 string for Firestore timestamps/datetimes (None if missing)."""
+
+    if value is None:
+        return None
+
+    if hasattr(value, "to_datetime"):
+        value = value.to_datetime()
+
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+
+    return str(value)
+
+
+def serialize_pledger(data):
+    """Public view of one entry in a project's pledgers array.
+
+    Only name, amount and date are exposed. Email, phone number and M-Pesa
+    receipt stay on the server.
+    """
+
+    return {
+        "name": (data.get("name") or "").strip() or "Anonymous",
+        "amount": data.get("amount", 0) or 0,
+        "pledgedAt": to_iso(data.get("pledgedAt")),
+    }
+

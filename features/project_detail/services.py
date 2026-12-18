@@ -8,6 +8,7 @@ from config.firebase import get_db
 from features.project_detail.serializers import (
     serialize_project,
     serialize_comment,
+    serialize_pledger,
 )
 
 
@@ -99,3 +100,31 @@ def create_project_comment(project_id, user_claims, text):
     })
 
     return serialize_comment(comment_id, comment_data)
+
+
+def get_project_pledgers(project_id):
+    """Retrieve the public pledger list (newest first) from the project's
+    pledgers array. Returns None if the project does not exist."""
+
+    db = get_db()
+
+    project_doc = db.collection("projects").document(project_id).get()
+
+    if not project_doc.exists:
+        return None
+
+    pledgers = (project_doc.to_dict() or {}).get("pledgers", [])
+
+    if not isinstance(pledgers, list):
+        return []
+
+    serialized = [
+        serialize_pledger(pledger)
+        for pledger in pledgers
+        if isinstance(pledger, dict)
+    ]
+
+    # ISO strings sort chronologically; entries without a date go last.
+    serialized.sort(key=lambda item: item["pledgedAt"] or "", reverse=True)
+
+    return serialized
