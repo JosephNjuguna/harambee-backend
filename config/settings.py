@@ -14,7 +14,19 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or ("dev-only-key" if DEBUG else Non
 if not SECRET_KEY:
     raise RuntimeError("Set DJANGO_SECRET_KEY")
 
-ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost") + [".vercel.app"]
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost") + [
+    ".vercel.app",
+    ".ngrok-free.app",  # ngrok dev tunnel - needed for Daraja sandbox callbacks
+    ".ngrok-free.dev",  # ngrok has used both suffixes at different times
+]
+
+# Needed alongside ALLOWED_HOSTS so Django trusts POSTs (like the Daraja
+# webhook) arriving over the ngrok tunnel's HTTPS origin.
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "") + [
+    "https://*.vercel.app",
+    "https://*.ngrok-free.app",
+    "https://*.ngrok-free.dev",
+]
 
 INSTALLED_APPS=["corsheaders"]
 MIDDLEWARE=["corsheaders.middleware.CorsMiddleware", "django.middleware.common.CommonMiddleware"]

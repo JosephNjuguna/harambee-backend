@@ -9,6 +9,7 @@ from config.firebase import SERVER_TIMESTAMP, get_db
 from features.payments.services import (
     handle_daraja_callback,
     normalize_ke_phone,
+    query_stk_status,
     trigger_daraja_stk_push,
 )
 
@@ -46,6 +47,10 @@ def pledge_initiate_view(request):
         return JsonResponse({"error": "phone is required"}, status=400)
 
     reference = f"pledge_{uuid.uuid4().hex[:12]}"
+    print(
+        f"[MPESA][PLEDGE_INITIATE] reference={reference} project_id={project_id} "
+        f"phone={clean_phone} amount={numeric_amount}"
+    )
     db = get_db()
 
     stk_result = trigger_daraja_stk_push(
@@ -54,6 +59,7 @@ def pledge_initiate_view(request):
         reference=reference,
         transaction_desc=f"Pledge {project_id}",
     )
+    print(f"[MPESA][PLEDGE_STK_RESULT] reference={reference} stk_result={stk_result}")
 
     daraja_data = stk_result.get("daraja") or {}
     checkout_request_id = stk_result.get("checkout_request_id")
@@ -106,6 +112,39 @@ def pledge_status_view(request, reference):
             "status": doc.get("status", "pending"),
             "project_id": doc.get("project_id") or doc.get("projectId", ""),
             "amount": doc.get("amount", 0),
+        },
+        status=200,
+    )
+
+
+@require_GET
+def pledge_query_view(request, reference):
+    """
+    Diagnostic endpoint: ask Safaricom directly what it thinks happened to
+    this pledge's CheckoutRequestID, instead of only trusting the callback.
+    Does not write anything - read-only, for debugging during dev.
+    """
+    clean_ref = (reference or "").strip()
+    if not clean_ref:
+        return JsonResponse({"error": "reference is required"}, status=400)
+
+    db = get_db()
+    snap = db.collection("pledges").document(clean_ref).get()
+    if not snap.exists:
+        return JsonResponse({"error": "Pledge not found"}, status=404)
+
+    doc = snap.to_dict() or {}
+    checkout_request_id = doc.get("checkoutRequestId")
+    if not checkout_request_id:
+        return JsonResponse({"error": "No checkoutRequestId stored for this pledge"}, status=400)
+
+    result = query_stk_status(checkout_request_id)
+    return JsonResponse(
+        {
+            "reference": clean_ref,
+            "stored_status": doc.get("status"),
+            "checkout_request_id": checkout_request_id,
+            "daraja_query_result": result,
         },
         status=200,
     )
