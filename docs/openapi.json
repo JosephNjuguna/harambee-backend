@@ -1,0 +1,136 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Harambee Backend API",
+    "version": "1.0.0",
+    "description": "Django backend endpoints for authentication, projects, project details, comments, profiles, pledges, and Safaricom Daraja M-Pesa payments."
+  },
+  "servers": [
+    {
+      "url": "https://harambee-backend.vercel.app",
+      "description": "Production"
+    },
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "Local development"
+    }
+  ],
+  "paths": {
+    "/api/auth/signup": {
+      "post": {
+        "summary": "User signup",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "User login",
+        "responses": { "200": { "description": "Authenticated" } }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "summary": "List projects",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/project-detail/projects/{project_id}": {
+      "get": {
+        "summary": "Get project detail",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/project-detail/projects/{project_id}/comments": {
+      "get": {
+        "summary": "List project comments",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      },
+      "post": {
+        "summary": "Create project comment",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/api/profile/profile": {
+      "get": {
+        "summary": "Get user profile",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/profile/pledges": {
+      "get": {
+        "summary": "Get pledged projects",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/profile/createproject": {
+      "post": {
+        "summary": "Create project",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/api/payments/initiate": {
+      "post": {
+        "summary": "Initiate M-Pesa STK Push",
+        "responses": { "201": { "description": "Initiated" } }
+      }
+    },
+    "/api/payments/pledges/{reference}/status": {
+      "get": {
+        "summary": "Get pledge status",
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/payments/pledges/{reference}/query": {
+      "post": {
+        "summary": "Query STK Push status",
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/payments/webhooks/payments": {
+      "post": {
+        "summary": "Daraja callback webhook",
+        "responses": { "200": { "description": "Received" } }
+      }
+    }
+  }
+}
