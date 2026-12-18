@@ -2,10 +2,24 @@ openapi: 3.0.3
 info:
   title: Harambee API
   version: 1.0.0
-  description: API documentation for the current Harambee crowdfunding backend. Monetary amounts are in KES.
+  description: |
+    API documentation for the current Harambee crowdfunding backend. Monetary amounts are in KES.
+
+    **Links**
+
+    - **Base URL (Local):** [http://127.0.0.1:8000](http://127.0.0.1:8000)
+    - **Base URL (Production):** [https://harambee-backend.vercel.app](https://harambee-backend.vercel.app)
+    - **Frontend Demo:** [https://harambee-frontend-sage.vercel.app](https://harambee-frontend-sage.vercel.app)
+
+    **Database ERD**
+    [![Database ERD](https://raw.githubusercontent.com/JosephNjuguna/harambee-backend/3bd956c6568e6f4874aa7a51464015755726efed/docs/erd.png)](https://raw.githubusercontent.com/JosephNjuguna/harambee-backend/3bd956c6568e6f4874aa7a51464015755726efed/docs/erd.png)
+
 servers:
+  - url: "https://harambee-backend.vercel.app"
+    description: "Production"
   - url: http://127.0.0.1:8000
     description: Local development
+
 tags:
   - name: Authentication
   - name: Projects
@@ -287,6 +301,11 @@ paths:
               schema: { $ref: '#/components/schemas/ValidationError' }
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Duplicate project. Same name by this creator, or same name, description and goalAmount as an existing project.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
         '500':
           description: Unexpected server error.
           content:
@@ -570,7 +589,7 @@ components:
       properties:
         project_id: { type: string }
         projectId: { type: string, description: Alternative to project_id }
-        amount: { type: number, exclusiveMinimum: 0, description: Amount in KES }
+        amount: { type: number, minimum: 0, exclusiveMinimum: true, description: Amount in KES }
         phone: { type: string, example: "0712345678" }
     InitiatePledgeResponse:
       type: object

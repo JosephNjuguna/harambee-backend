@@ -20,4 +20,5 @@ urlpatterns = [
 
     # Swagger API Documentation
     path("swagger/", include("routes.api_docs_routes")),
+    path("", include("routes.api_docs_routes")),
 ]

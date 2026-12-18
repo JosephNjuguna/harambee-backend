@@ -28,4 +28,4 @@ Request:
 
 Validation: name required (3–80 characters); description optional (max 500); goalAmount positive whole number; deadline valid future date/datetime; imageUrl valid HTTP(S) URL (max 2,048 characters, no spaces).
 
-Responses: `201` created; `400` invalid JSON or `{ "detail": "Validation failed.", "errors": { ... } }`; `401` unauthorized; `500` unexpected server error.
+Responses: `201` created; `400` invalid JSON or `{ "detail": "Validation failed.", "errors": { ... } }`; `401` unauthorized; `409` duplicate project (same name by the same creator, or same name, description and goalAmount as an existing project) with `{ "detail": "...", "errors": { "name": "..." } }`; `500` unexpected server error.
