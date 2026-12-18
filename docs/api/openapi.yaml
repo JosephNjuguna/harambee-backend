@@ -1,0 +1,650 @@
+openapi: 3.0.3
+info:
+  title: Harambee API
+  version: 1.0.0
+  description: API documentation for the current Harambee crowdfunding backend. Monetary amounts are in KES.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development
+tags:
+  - name: Authentication
+  - name: Projects
+  - name: Project details
+  - name: Profile
+  - name: Payments
+paths:
+  /api/auth/signup:
+    post:
+      tags: [Authentication]
+      summary: Register a user
+      operationId: signup
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRequest' }
+            example: { name: "Jane Doe", email: "jane@example.com", password: "securepass123" }
+      responses:
+        '201':
+          description: Account created; returns a session token and user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '400':
+          description: Invalid JSON or signup validation failure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageError' }
+        '409':
+          description: Email already exists.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageError' }
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageError' }
+  /api/auth/login:
+    post:
+      tags: [Authentication]
+      summary: Log in
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { email: "jane@example.com", password: "securepass123" }
+      responses:
+        '200':
+          description: Login successful.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '400':
+          description: Invalid JSON body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageError' }
+        '401':
+          description: Invalid email or password.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageError' }
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageError' }
+
+  /api/projects/projects:
+    get:
+      tags: [Projects]
+      summary: List public projects
+      operationId: listProjects
+      security: []
+      responses:
+        '200':
+          description: Public projects.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PublicProject' }
+        '500':
+          description: Unable to retrieve projects.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/project-detail/projects/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Project details]
+      summary: Get project details
+      operationId: getProjectDetails
+      security: []
+      responses:
+        '200':
+          description: Project details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetail' }
+        '404':
+          description: Project not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: Unable to retrieve project details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/project-detail/projects/{project_id}/comments:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Project details]
+      summary: List project comments
+      operationId: listProjectComments
+      security: []
+      responses:
+        '200':
+          description: Project comments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Comment' }
+        '404':
+          description: Project not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: Unable to retrieve comments.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [Project details]
+      summary: Add a project comment
+      description: Requires Bearer authentication. Text must be non-blank and no longer than 2,000 characters.
+      operationId: createProjectComment
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCommentRequest' }
+            example: { text: "Keep up the good work!" }
+      responses:
+        '201':
+          description: Comment created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        '400':
+          description: Invalid JSON, body or comment text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Project not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: Unable to create comment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/project-detail/projects/{project_id}/pledgers:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Project details]
+      summary: List public project pledgers
+      description: Email, phone number and M-Pesa receipt details are not exposed.
+      operationId: listProjectPledgers
+      security: []
+      responses:
+        '200':
+          description: Pledger list and count.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PledgerList' }
+        '404':
+          description: Project not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: Unable to retrieve pledgers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/profile/profile:
+    get:
+      tags: [Profile]
+      summary: Get authenticated profile and created projects
+      operationId: getProfile
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile response.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetailError' }
+
+  /api/profile/pledges:
+    get:
+      tags: [Profile]
+      summary: Get projects supported by the authenticated user
+      operationId: getMyPledgedProjects
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile response with supported projects.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetailError' }
+
+  /api/profile/createproject:
+    post:
+      tags: [Profile]
+      summary: Create a project
+      description: Requires Bearer authentication. Name 3–80 chars; description max 500 chars; goalAmount positive whole number; deadline future date/datetime; imageUrl valid HTTP(S) URL up to 2,048 chars.
+      operationId: createProject
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProjectRequest' }
+            example:
+              name: "Community Water Project"
+              description: "Help bring clean water to our community."
+              goalAmount: 500000
+              deadline: "2027-06-30"
+              imageUrl: "https://example.com/water.jpg"
+      responses:
+        '201':
+          description: Project created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectSummary' }
+        '400':
+          description: Invalid JSON or validation failure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetailError' }
+
+  /api/payments/initiate:
+    post:
+      tags: [Payments]
+      summary: Initiate an M-Pesa pledge
+      description: |
+        Requires Bearer authentication. `project_id` or `projectId` is accepted.
+        A pending pledge is saved even if the STK prompt cannot be dispatched.
+        Check `mpesa_dispatched` and `reason`; HTTP 201 alone does not guarantee
+        Safaricom accepted the STK request. Amount is in KES.
+      operationId: initiatePledge
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InitiatePledgeRequest' }
+            example: { project_id: "project-123", amount: 500, phone: "0712345678" }
+      responses:
+        '201':
+          description: Pledge record created; STK dispatch may or may not have succeeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InitiatePledgeResponse' }
+        '400':
+          description: Invalid JSON or invalid project ID, amount or phone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/payments/pledges/{reference}/status:
+    parameters:
+      - $ref: '#/components/parameters/PledgeReference'
+    get:
+      tags: [Payments]
+      summary: Get stored pledge status
+      description: Currently public; the current view does not check authentication.
+      operationId: getPledgeStatus
+      security: []
+      responses:
+        '200':
+          description: Stored pledge status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PledgeStatus' }
+        '400':
+          description: Missing reference.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Pledge not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/payments/pledges/{reference}/query:
+    parameters:
+      - $ref: '#/components/parameters/PledgeReference'
+    get:
+      tags: [Payments]
+      summary: Query Safaricom STK Push status
+      description: Currently public; queries Daraja using the stored CheckoutRequestID. Restrict before production.
+      operationId: queryPledgeStatus
+      security: []
+      responses:
+        '200':
+          description: Stored status and Daraja query result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PledgeQueryResponse' }
+        '400':
+          description: Missing reference or no CheckoutRequestID stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Pledge not found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/payments/webhooks/payments:
+    post:
+      tags: [Payments]
+      summary: Receive Daraja payment callback
+      description: |
+        Public Safaricom callback endpoint. The current implementation parses
+        Body.stkCallback and matches CheckoutRequestID. No callback signature
+        or shared-secret verification is visible in the supplied code; verify
+        authenticity and apply network controls before production.
+      operationId: receiveDarajaCallback
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DarajaCallback' }
+            example:
+              Body:
+                stkCallback:
+                  CheckoutRequestID: "ws_CO_180620261234567890"
+                  ResultCode: 0
+                  ResultDesc: "The service request is processed successfully."
+                  CallbackMetadata:
+                    Item:
+                      - { Name: Amount, Value: 500 }
+                      - { Name: MpesaReceiptNumber, Value: "ABC123XYZ" }
+      responses:
+        '200':
+          description: Callback processed or ignored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CallbackResponse' }
+        '400':
+          description: Invalid JSON or missing CheckoutRequestID.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Paste the token from signup/login only; Swagger adds the Bearer prefix.
+  parameters:
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema: { type: string }
+      example: project-123
+    PledgeReference:
+      name: reference
+      in: path
+      required: true
+      schema: { type: string }
+      example: pledge_a1b2c3d4e5f6
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired Bearer token.
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+          example: 'Bearer realm="api"'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DetailError' }
+          example: { detail: "Unauthorized: missing, invalid or expired token." }
+  schemas:
+    SignupRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1 }
+    AuthSession:
+      type: object
+      properties:
+        token: { type: string, description: JWT with a seven-day lifetime }
+        user:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            email: { type: string, format: email }
+    PublicProject:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        goalAmount: { type: number }
+        amountRaised: { type: number }
+        backersCount: { type: integer }
+        deadline: { type: string, nullable: true }
+        imageUrl: { type: string }
+        creatorId: { type: string, nullable: true }
+        creatorName: { type: string }
+        status: { type: string }
+        createdAt: { type: string, nullable: true }
+        progressPercent: { type: number }
+    ProjectDetail:
+      type: object
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        creator: { type: string }
+        creatorId: { type: string }
+        createdAt: { type: string, nullable: true }
+        category: { type: string }
+        status: { type: string }
+        location: { type: string }
+        deadline: { type: string }
+        imageUrl: { type: string }
+        amountRaised: { type: number }
+        goalAmount: { type: number }
+        pledgers: { type: integer }
+        daysLeft: { type: integer }
+        description: { type: string }
+        mission: { type: string }
+    Comment:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        date: { type: string }
+        message: { type: string }
+    CreateCommentRequest:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 2000 }
+    Pledger:
+      type: object
+      properties:
+        name: { type: string }
+        amount: { type: number }
+        pledgedAt: { type: string, nullable: true }
+    PledgerList:
+      type: object
+      properties:
+        count: { type: integer }
+        pledgers:
+          type: array
+          items: { $ref: '#/components/schemas/Pledger' }
+    ProjectSummary:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        goalAmount: { type: number }
+        amountRaised: { type: number }
+        deadline: { type: string, nullable: true }
+        imageUrl: { type: string }
+        status: { type: string }
+        creatorId: { type: string }
+        creatorName: { type: string }
+        createdAt: { type: string, nullable: true }
+        pledgers: { type: integer }
+        pledgersCount: { type: integer }
+    ProfileResponse:
+      type: object
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        projectsCount: { type: integer }
+        projects:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectSummary' }
+    CreateProjectRequest:
+      type: object
+      required: [name, goalAmount, deadline, imageUrl]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        goalAmount: { type: integer, minimum: 1 }
+        deadline: { type: string, description: Future date or ISO datetime }
+        imageUrl: { type: string, format: uri, maxLength: 2048 }
+    InitiatePledgeRequest:
+      type: object
+      required: [amount, phone]
+      properties:
+        project_id: { type: string }
+        projectId: { type: string, description: Alternative to project_id }
+        amount: { type: number, exclusiveMinimum: 0, description: Amount in KES }
+        phone: { type: string, example: "0712345678" }
+    InitiatePledgeResponse:
+      type: object
+      properties:
+        status: { type: string, enum: [pending] }
+        reference: { type: string }
+        phone: { type: string, example: "254712345678" }
+        message: { type: string }
+        mpesa_dispatched: { type: boolean }
+        reason: { type: string, nullable: true }
+    PledgeStatus:
+      type: object
+      properties:
+        reference: { type: string }
+        status: { type: string, enum: [pending, success, failed] }
+        project_id: { type: string }
+        amount: { type: number }
+    PledgeQueryResponse:
+      type: object
+      properties:
+        reference: { type: string }
+        stored_status: { type: string, nullable: true }
+        checkout_request_id: { type: string }
+        daraja_query_result:
+          type: object
+          additionalProperties: true
+    DarajaCallback:
+      type: object
+      required: [Body]
+      properties:
+        Body:
+          type: object
+          properties:
+            stkCallback:
+              type: object
+              properties:
+                CheckoutRequestID: { type: string }
+                ResultCode: { type: integer }
+                ResultDesc: { type: string }
+                CallbackMetadata:
+                  type: object
+                  properties:
+                    Item:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+    CallbackResponse:
+      type: object
+      properties:
+        status: { type: string }
+        outcome: { type: string }
+        reference: { type: string }
+        mpesaReceiptNumber: { type: string, nullable: true }
+        resultCode: { type: integer }
+        resultDesc: { type: string }
+        reason: { type: string }
+        checkoutRequestId: { type: string }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    MessageError:
+      type: object
+      properties:
+        message: { type: string }
+    DetailError:
+      type: object
+      properties:
+        detail: { type: string }
+    ValidationError:
+      type: object
+      properties:
+        detail: { type: string }
+        errors:
+          type: object
+          additionalProperties: true
