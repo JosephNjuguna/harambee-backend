@@ -319,23 +319,45 @@ def handle_daraja_callback(payload: dict) -> tuple[dict, int]:
             "mpesaReceiptNumber": meta.get("MpesaReceiptNumber"),
         }, 200
 
-    print(
-        f"[MPESA][CALLBACK_FAILED] reference={reference} "
-        f"result_code={result_code} result_desc={result_desc!r}"
-    )
+    # Codes that genuinely mean "this attempt is done, no point waiting more":
+    # user cancelled, wrong PIN, insufficient funds, request expired.
+    TERMINAL_FAILURE_CODES = {1032, 2001, 1, 1019}
+    is_terminal = int(result_code) in TERMINAL_FAILURE_CODES
 
     snap = pledge_ref.get()
-    if snap.exists and (snap.to_dict() or {}).get("status") != "success":
-        pledge_ref.update(
-            {
-                "status": "failed",
-                "failureReason": result_desc,
-            }
+    already_succeeded = snap.exists and (snap.to_dict() or {}).get("status") == "success"
+
+    if is_terminal:
+        print(
+            f"[MPESA][CALLBACK_TERMINAL_FAILURE] reference={reference} "
+            f"result_code={result_code} result_desc={result_desc!r}"
         )
+        if not already_succeeded:
+            pledge_ref.update({"status": "failed", "failureReason": result_desc})
+        outcome = "failed"
+    else:
+        # Ambiguous code (e.g. 1037 timeout, 9999/1025 gateway errors): don't
+        # flip to "failed" yet - this can mean the result genuinely isn't
+        # known yet. Record it but leave status as "pending" so the frontend
+        # keeps waiting (it has its own timeout) and a manual STK Push Query
+        # can be used to check again later.
+        print(
+            f"[MPESA][CALLBACK_AMBIGUOUS] reference={reference} "
+            f"result_code={result_code} result_desc={result_desc!r} - "
+            f"leaving status as pending, not marking failed"
+        )
+        if not already_succeeded:
+            pledge_ref.update(
+                {
+                    "lastResultCode": result_code,
+                    "lastResultDesc": result_desc,
+                }
+            )
+        outcome = "ambiguous_pending"
 
     return {
         "status": "ok",
-        "outcome": "failed",
+        "outcome": outcome,
         "reference": reference,
         "resultCode": result_code,
         "resultDesc": result_desc,

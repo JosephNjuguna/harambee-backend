@@ -9,6 +9,6 @@ from features.payments.views import (
 urlpatterns = [
     path("webhooks/daraja", daraja_callback_view, name="daraja_callback"),
     path("initiate", pledge_initiate_view, name="pledge_initiate"),
-    path("pledges/<str:reference>/query", pledge_status_view, name="pledge_status"),
-    path("pledges/<str:reference>/query/", pledge_query_view, name="pledge_query"),
+    path("pledges/<str:reference>/status", pledge_status_view, name="pledge_status"),
+    path("pledges/<str:reference>/query", pledge_query_view, name="pledge_query"),
 ]
