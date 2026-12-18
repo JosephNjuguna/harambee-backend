@@ -28,12 +28,12 @@ CORS_ALLOWED_ORIGINS=http://localhost:5173
 FIREBASE_CREDENTIALS_PATH=firebase-service-account.json
 FIREBASE_STORAGE_BUCKET=your-project-id.firebasestorage.app
 
-DARAJA_ENV=sandbox
-DARAJA_CONSUMER_KEY=your_daraja_consumer_key
-DARAJA_CONSUMER_SECRET=your_daraja_consumer_secret
-DARAJA_SHORTCODE=174379
-DARAJA_PASSKEY=your_daraja_lipa_na_mpesa_passkey
-DARAJA_CALLBACK_URL=https://your-callback-url/api/payments/callback/
+MPESA_ENV=sandbox
+MPESA_CONSUMER_KEY=faaaa
+MPESA_CONSUMER_SECRET=faaaaah
+MPESA_SHORTCODE=174379
+MPESA_PASSKEY=faaaaaaaaaaaaaaaah
+MPESA_CALLBACK_URL=faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah
 ```
 
 ### Running Locally
@@ -49,4 +49,9 @@ python manage.py runserver
 
 ## Contributors
 
-- **Eugene Ogero** (`@eugeneogero-glitch`) — Daraja M-Pesa payment flow, pledge status tracking, and backend documentation
+- **Eugene Ogero**
+- **John Paul**
+- **Steve Musili**
+- **Brovince Magwana**
+- **Joseph Njuguna**
+
