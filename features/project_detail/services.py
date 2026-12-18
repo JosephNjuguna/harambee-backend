@@ -62,7 +62,7 @@ def get_project_comments(project_id):
 
 
 def create_project_comment(project_id, user_claims, text):
-    """Append a comment to the project's comments array."""
+    """Save a comment to Firestore and return the saved comment."""
 
     db = get_db()
 
@@ -94,11 +94,11 @@ def create_project_comment(project_id, user_claims, text):
         "createdAt": datetime.now(timezone.utc),
     }
 
-    # Append the comment without replacing existing comments.
     project_ref.update({
         "comments": ArrayUnion([comment_data])
     })
 
+    # IMPORTANT: Return the comment after saving it.
     return serialize_comment(comment_id, comment_data)
 
 
