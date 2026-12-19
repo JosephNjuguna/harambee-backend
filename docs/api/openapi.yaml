@@ -15,8 +15,10 @@ info:
     [![Database ERD](https://raw.githubusercontent.com/JosephNjuguna/harambee-backend/3bd956c6568e6f4874aa7a51464015755726efed/docs/erd.png)](https://raw.githubusercontent.com/JosephNjuguna/harambee-backend/3bd956c6568e6f4874aa7a51464015755726efed/docs/erd.png)
 
 servers:
+  - url: /
+    description: This server (the host serving this page)
   - url: "https://harambee-backend.vercel.app"
-    description: "Production"
+    description: Production
   - url: http://127.0.0.1:8000
     description: Local development
 
@@ -563,7 +565,13 @@ components:
         creatorId: { type: string }
         creatorName: { type: string }
         createdAt: { type: string, nullable: true }
-        pledgers: { type: integer }
+        pledgers:
+          type: array
+          nullable: true
+          description: Full pledger records, only returned to the project's creator (createproject and profile). Null on /api/profile/pledges.
+          items:
+            type: object
+            additionalProperties: true
         pledgersCount: { type: integer }
     ProfileResponse:
       type: object
@@ -586,6 +594,10 @@ components:
     InitiatePledgeRequest:
       type: object
       required: [amount, phone]
+      description: Send either project_id or projectId.
+      anyOf:
+        - required: [project_id]
+        - required: [projectId]
       properties:
         project_id: { type: string }
         projectId: { type: string, description: Alternative to project_id }
