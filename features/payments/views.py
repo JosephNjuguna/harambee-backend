@@ -1,12 +1,11 @@
-import json
 import uuid
 
-from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from fastapi import Request
+from starlette.concurrency import run_in_threadpool
 
-from config.auth import current_user
+from config.auth import current_user, unauthorized_response
 from config.firebase import SERVER_TIMESTAMP, get_db
+from config.http import InvalidJSON, json_response, read_json
 from features.payments.services import (
     handle_daraja_callback,
     normalize_ke_phone,
@@ -15,49 +14,8 @@ from features.payments.services import (
 )
 
 
-def _parse_json_body(request):
-    try:
-        return json.loads((request.body or b"{}").decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-
-
-@csrf_exempt
-@require_POST
-def pledge_initiate_view(request):
-    data = _parse_json_body(request)
-    if data is None:
-        return JsonResponse({"error": "Invalid JSON body"}, status=400)
-
-    project_id = str(data.get("project_id") or data.get("projectId") or "").strip()
-    raw_phone = str(data.get("phone") or "").strip()
-    raw_amount = data.get("amount")
-
-    try:
-        numeric_amount = float(raw_amount)
-    except (TypeError, ValueError):
-        numeric_amount = 0.0
-
-    if not project_id:
-        return JsonResponse({"error": "project_id is required"}, status=400)
-    if numeric_amount <= 0:
-        return JsonResponse({"error": "amount must be greater than 0"}, status=400)
-
-    clean_phone = normalize_ke_phone(raw_phone)
-    if not clean_phone:
-        return JsonResponse({"error": "phone is required"}, status=400)
-
-    # Same auth as the profile routes: identify the user from the Bearer token.
-    user = current_user(request)
-    if user is None:
-        response = JsonResponse(
-            {"detail": "Unauthorized: missing, invalid or expired token."}, status=401
-        )
-        response["WWW-Authenticate"] = 'Bearer realm="api"'
-        return response
-    if not user.get("name"):
-        user["name"] = user["email"].split("@")[0]
-
+def _start_pledge(user, project_id, clean_phone, numeric_amount):
+    """Blocking part of a pledge: call Daraja, then save the pending pledge."""
     reference = f"pledge_{uuid.uuid4().hex[:12]}"
     print(
         f"[MPESA][PLEDGE_INITIATE] reference={reference} project_id={project_id} "
@@ -95,32 +53,65 @@ def pledge_initiate_view(request):
         or f"M-Pesa prompt sent to +{clean_phone}. Enter your PIN on your phone to complete KES {numeric_amount:,.0f}."
     )
 
-    return JsonResponse(
-        {
-            "status": "pending",
-            "reference": reference,
-            "phone": clean_phone,
-            "message": prompt_message,
-            "mpesa_dispatched": stk_result.get("triggered", False),
-            "reason": stk_result.get("reason"),
-        },
-        status=201,
-    )
+    return {
+        "status": "pending",
+        "reference": reference,
+        "phone": clean_phone,
+        "message": prompt_message,
+        "mpesa_dispatched": stk_result.get("triggered", False),
+        "reason": stk_result.get("reason"),
+    }
 
 
-@require_GET
-def pledge_status_view(request, reference):
+async def pledge_initiate_view(request: Request):
+    try:
+        data = await read_json(request)
+    except InvalidJSON:
+        return json_response({"error": "Invalid JSON body"}, status=400)
+    if not isinstance(data, dict):
+        return json_response({"error": "Invalid JSON body"}, status=400)
+
+    project_id = str(data.get("project_id") or data.get("projectId") or "").strip()
+    raw_phone = str(data.get("phone") or "").strip()
+    raw_amount = data.get("amount")
+
+    try:
+        numeric_amount = float(raw_amount)
+    except (TypeError, ValueError):
+        numeric_amount = 0.0
+
+    if not project_id:
+        return json_response({"error": "project_id is required"}, status=400)
+    if numeric_amount <= 0:
+        return json_response({"error": "amount must be greater than 0"}, status=400)
+
+    clean_phone = normalize_ke_phone(raw_phone)
+    if not clean_phone:
+        return json_response({"error": "phone is required"}, status=400)
+
+    # Same auth as the profile routes: identify the user from the Bearer token.
+    user = current_user(request)
+    if user is None:
+        return unauthorized_response()
+    if not user.get("name"):
+        user["name"] = user["email"].split("@")[0]
+
+    result = await run_in_threadpool(_start_pledge, user, project_id, clean_phone, numeric_amount)
+    return json_response(result, status=201)
+
+
+def pledge_status_view(reference: str):
     clean_ref = (reference or "").strip()
     if not clean_ref:
-        return JsonResponse({"error": "reference is required"}, status=400)
+        return json_response({"error": "reference is required"}, status=400)
 
     db = get_db()
     snap = db.collection("pledges").document(clean_ref).get()
     if not snap.exists:
-        return JsonResponse({"error": "Pledge not found"}, status=404)
+        return json_response({"error": "Pledge not found"}, status=404)
 
     doc = snap.to_dict() or {}
-    return JsonResponse(
+    return json_response(
         {
             "reference": clean_ref,
             "status": doc.get("status", "pending"),
@@ -131,8 +122,7 @@ def pledge_status_view(request, reference):
     )
 
 
-@require_GET
-def pledge_query_view(request, reference):
+def pledge_query_view(reference: str):
     """
     Diagnostic endpoint: ask Safaricom directly what it thinks happened to
     this pledge's CheckoutRequestID, instead of only trusting the callback.
@@ -140,20 +130,22 @@ def pledge_query_view(request, reference):
     """
     clean_ref = (reference or "").strip()
     if not clean_ref:
-        return JsonResponse({"error": "reference is required"}, status=400)
+        return json_response({"error": "reference is required"}, status=400)
 
     db = get_db()
     snap = db.collection("pledges").document(clean_ref).get()
     if not snap.exists:
-        return JsonResponse({"error": "Pledge not found"}, status=404)
+        return json_response({"error": "Pledge not found"}, status=404)
 
     doc = snap.to_dict() or {}
     checkout_request_id = doc.get("checkoutRequestId")
     if not checkout_request_id:
-        return JsonResponse({"error": "No checkoutRequestId stored for this pledge"}, status=400)
+        return json_response(
+            {"error": "No checkoutRequestId stored for this pledge"}, status=400
+        )
 
     result = query_stk_status(checkout_request_id)
-    return JsonResponse(
+    return json_response(
         {
             "reference": clean_ref,
             "stored_status": doc.get("status"),
@@ -164,12 +156,13 @@ def pledge_query_view(request, reference):
     )
 
 
-@csrf_exempt
-@require_POST
-def daraja_callback_view(request):
-    payload = _parse_json_body(request)
-    if payload is None:
-        return JsonResponse({"error": "Invalid JSON payload"}, status=400)
+async def daraja_callback_view(request: Request):
+    try:
+        payload = await read_json(request)
+    except InvalidJSON:
+        return json_response({"error": "Invalid JSON payload"}, status=400)
+    if not isinstance(payload, dict):
+        return json_response({"error": "Invalid JSON payload"}, status=400)
 
-    result, status_code = handle_daraja_callback(payload)
-    return JsonResponse(result, status=status_code)
+    result, status_code = await run_in_threadpool(handle_daraja_callback, payload)
+    return json_response(result, status=status_code)
