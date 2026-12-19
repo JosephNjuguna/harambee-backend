@@ -1,8 +1,8 @@
-from django.urls import path
+from fastapi import APIRouter
 
 from features.auth import views
 
-urlpatterns = [
-    path("signup", views.signup),
-    path("login", views.login),
-]
+router = APIRouter(tags=["Auth"])
+
+router.add_api_route("/signup", views.signup, methods=["POST"], status_code=201, summary="Create an account")
+router.add_api_route("/login", views.login, methods=["POST"], summary="Log in and get a bearer token")
