@@ -105,8 +105,7 @@ def verify_id_token(id_token, check_revoked=False):
 
 
 def verify_request(request):
-    """Read 'Authorization: Bearer <token>' from a Django request and verify it.
-
+    """Read 'Authorization: Bearer <token>' from a request and verify it.
     Returns the decoded claims, or None if the header is missing/invalid/expired.
     """
     header = request.headers.get("Authorization", "")

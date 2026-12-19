@@ -1,25 +1,22 @@
 from pathlib import Path
 
-from django.http import HttpResponse
-from django.views.decorators.http import require_GET
+from fastapi.responses import HTMLResponse, Response
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OPENAPI_FILE = PROJECT_ROOT / "docs" / "api" / "openapi.yaml"
 
 
-@require_GET
-def openapi_spec(request):
+def openapi_spec():
     if not OPENAPI_FILE.is_file():
-        return HttpResponse("OpenAPI specification not found.", status=404)
-    return HttpResponse(
+        return Response("OpenAPI specification not found.", status_code=404)
+    return Response(
         OPENAPI_FILE.read_text(encoding="utf-8"),
-        content_type="application/yaml; charset=utf-8",
+        media_type="application/yaml; charset=utf-8",
     )
 
 
-@require_GET
-def swagger_ui(request):
+def swagger_ui():
     html = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -51,4 +48,4 @@ def swagger_ui(request):
   </script>
 </body>
 </html>"""
-    return HttpResponse(html, content_type="text/html; charset=utf-8")
+    return HTMLResponse(html)

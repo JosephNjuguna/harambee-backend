@@ -61,9 +61,7 @@ def get_project_comments(project_id):
     return serialized_comments
 
 
-def create_project_comment(project_id, user_claims, text):
-    """Save a comment to Firestore and return the saved comment."""
-
+def create_project_comment(project_id, user, text):
     db = get_db()
 
     project_ref = db.collection("projects").document(project_id)
@@ -72,17 +70,12 @@ def create_project_comment(project_id, user_claims, text):
     if not project_doc.exists:
         return None
 
-    user_id = user_claims.get("uid")
+    user_id = user.get("email")
 
     if not user_id:
-        raise ValueError("Authenticated user ID is missing.")
+        raise ValueError("Authenticated user email is missing.")
 
-    user_name = (
-        user_claims.get("name")
-        or user_claims.get("display_name")
-        or user_claims.get("email")
-        or "Community member"
-    )
+    user_name = user.get("name") or user_id.split("@")[0] or "Community member"
 
     comment_id = str(uuid4())
 

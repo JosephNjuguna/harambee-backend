@@ -1,15 +1,13 @@
 import logging
 
-from django.http import JsonResponse
-from django.views.decorators.http import require_GET
+from config.http import json_response
 
 from .services import get_projects
 from .serializers import serialize_projects
 
 logger = logging.getLogger(__name__)
 
-@require_GET
-def projects_list(request):
+def projects_list():
     """Public endpoint for retrieving projects."""
 
     try:
@@ -17,16 +15,11 @@ def projects_list(request):
 
         data = serialize_projects(projects)
 
-        return JsonResponse(
-            data,
-            safe=False,
-            status=200,
-        )
+        return json_response(data, status=200)
 
     except Exception:
         logger.exception("Failed to retrieve projects")
-
-        return JsonResponse(
+        return json_response(
             {"error": "Unable to retrieve projects."},
             status=500,
         )

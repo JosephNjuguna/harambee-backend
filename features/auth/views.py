@@ -1,9 +1,9 @@
-import json
 import logging
 
-from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from fastapi import Request
+from starlette.concurrency import run_in_threadpool
+
+from config.http import InvalidJSON, json_response, read_json
 
 from . import services
 from .serializers import validate_login, validate_signup
@@ -12,21 +12,19 @@ logger = logging.getLogger(__name__)
 
 
 def _error(message, status):
-    return JsonResponse({"message": message}, status=status)
+    return json_response({"message": message}, status=status)
 
 
-def _body(request):
+async def _body(request):
     try:
-        data = json.loads(request.body or b"{}")
-    except ValueError:
+        data = await read_json(request)
+    except InvalidJSON:
         return None
     return data if isinstance(data, dict) else None
 
 
-@csrf_exempt
-@require_POST
-def signup(request):
-    data = _body(request)
+async def signup(request: Request):
+    data = await _body(request)
     if data is None:
         return _error("Invalid JSON body.", 400)
 
@@ -35,7 +33,7 @@ def signup(request):
         return _error(error, 400)
 
     try:
-        result = services.signup(**cleaned)
+        result = await run_in_threadpool(services.signup, **cleaned)
     except services.EmailAlreadyExists:
         return _error("Email already exists.", 409)
     except ValueError as exc:
@@ -44,13 +42,11 @@ def signup(request):
         logger.exception("Signup failed")
         return _error("Something went wrong.", 500)
 
-    return JsonResponse(result, status=201)
+    return json_response(result, status=201)
 
 
-@csrf_exempt
-@require_POST
-def login(request):
-    data = _body(request)
+async def login(request: Request):
+    data = await _body(request)
     if data is None:
         return _error("Invalid JSON body.", 400)
 
@@ -59,11 +55,11 @@ def login(request):
         return _error("Invalid email or password.", 401)
 
     try:
-        result = services.login(**cleaned)
+        result = await run_in_threadpool(services.login, **cleaned)
     except services.InvalidCredentials:
         return _error("Invalid email or password.", 401)
     except Exception:
         logger.exception("Login failed")
         return _error("Something went wrong.", 500)
 
-    return JsonResponse(result, status=200)
+    return json_response(result, status=200)

@@ -1,24 +1,28 @@
+from fastapi import FastAPI
 
-from django.urls import include, path
+from routes.api_docs_routes import router as api_docs_router
+from routes.auth_routes import router as auth_router
+from routes.payments_routes import router as payments_router
+from routes.profile_routes import router as profile_router
+from routes.project_detail_routes import router as project_detail_router
+from routes.projects_routes import router as projects_router
 
 
-urlpatterns = [
+def register_routes(app: FastAPI) -> None:
     # Authentication
-    path("api/auth/", include("routes.auth_routes")),
+    app.include_router(auth_router, prefix="/api/auth")
 
     # Projects
-    path("api/projects/", include("routes.projects_routes")),
+    app.include_router(projects_router, prefix="/api/projects")
 
     # Project details, comments and pledgers
-    path("api/project-detail/", include("routes.project_detail_routes")),
+    app.include_router(project_detail_router, prefix="/api/project-detail")
 
     # User profiles and project creation
-    path("api/profile/", include("routes.profile_routes")),
+    app.include_router(profile_router, prefix="/api/profile")
 
     # Payments and M-Pesa
-    path("api/payments/", include("routes.payments_routes")),
+    app.include_router(payments_router, prefix="/api/payments")
 
-    # Swagger API Documentation
-    path("swagger/", include("routes.api_docs_routes")),
-    path("", include("routes.api_docs_routes")),
-]
+    # Your OpenAPI docs page (/ and /swagger/)
+    app.include_router(api_docs_router)
