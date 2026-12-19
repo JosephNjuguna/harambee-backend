@@ -5,9 +5,8 @@ Backend service for the Harambee community fundraising and pledge platform, buil
 ## Live Links & Documentation
 
 - **Live Frontend:** https://harambee-frontend-sage.vercel.app
+- **Frontend Repository:** [Harambee Frontend](https://github.com/JosephNjuguna/harambee-frontend) (`dev` branch)
 - **Live Backend API:** https://harambee-backend.vercel.app
-- **API Endpoint Documentation:** [docs/API_DOCS.md](docs/API_DOCS.md)
-- **OpenAPI / Swagger Spec:** [docs/openapi.json](docs/openapi.json)
 
 ## Database Design (ERD)
 
