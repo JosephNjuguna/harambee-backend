@@ -1,5 +1,5 @@
 # Firebase is configured once in config/firebase.py - import from there, never initialise it here.
-from django.contrib.auth.hashers import check_password, make_password
+from config.passwords import check_password, make_password
 from google.api_core.exceptions import AlreadyExists
 
 from config.auth import create_token
