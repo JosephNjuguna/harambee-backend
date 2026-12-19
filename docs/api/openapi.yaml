@@ -15,8 +15,6 @@ info:
     [![Database ERD](https://raw.githubusercontent.com/JosephNjuguna/harambee-backend/3bd956c6568e6f4874aa7a51464015755726efed/docs/erd.png)](https://raw.githubusercontent.com/JosephNjuguna/harambee-backend/3bd956c6568e6f4874aa7a51464015755726efed/docs/erd.png)
 
 servers:
-  - url: /
-    description: This server (the host serving this page)
   - url: "https://harambee-backend.vercel.app"
     description: Production
   - url: http://127.0.0.1:8000
